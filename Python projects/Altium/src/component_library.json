@@ -1,0 +1,43 @@
+[
+  {
+    "name": "P2 2x2 2.54 mm header",
+    "match": {
+      "designator": "P2",
+      "footprint": "RHDR4W80P254_2X2_558X508X850P"
+    },
+    "product": {
+      "manufacturer": "Adafruit",
+      "manufacturer_part_number": "4855",
+      "mouser_part_number": "485-4855",
+      "description": "2x2 2.54 mm header",
+      "product_url": "https://www.mouser.de/c/?q=485-4855"
+    }
+  },
+  {
+    "name": "P3 653004114822 connector",
+    "match": {
+      "identifier": "653004114822"
+    },
+    "product": {
+      "manufacturer": "Wurth Elektronik",
+      "manufacturer_part_number": "653004114822",
+      "mouser_part_number": "710-653004114822",
+      "description": "653004114822 connector",
+      "product_url": "https://www.mouser.de/c/?q=710-653004114822"
+    }
+  },
+  {
+    "name": "P5 two-position 2.54 mm header",
+    "match": {
+      "designator": "P5",
+      "footprint": "HDR1X2"
+    },
+    "product": {
+      "manufacturer": "GCT",
+      "manufacturer_part_number": "SSK01MPH254A2",
+      "mouser_part_number": "179-SSK01MPH254A2",
+      "description": "Two-position 2.54 mm header",
+      "product_url": "https://www.mouser.de/c/?q=179-SSK01MPH254A2"
+    }
+  }
+]

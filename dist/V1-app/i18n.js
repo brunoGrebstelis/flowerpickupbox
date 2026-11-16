@@ -318,6 +318,7 @@
     elements.push(...root.querySelectorAll("*"));
     elements.forEach((node) => {
       if (["SCRIPT", "STYLE", "SVG", "PATH"].includes(node.tagName)) return;
+      if (node.closest?.('[data-i18n-ignore="true"]')) return;
       if (node.childNodes.length === 1 && node.firstChild?.nodeType === Node.TEXT_NODE) {
         const initial = node.dataset.i18nText || node.textContent.trim();
         if (initial) { node.dataset.i18nText = initial; node.textContent = translate(initial); }

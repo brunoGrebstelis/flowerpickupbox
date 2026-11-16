@@ -287,6 +287,7 @@ function applyUserLanguage(value, { persist = true, refresh = true } = {}) {
   renderHeadlightButtons();
   applyOpModeButtonState(state.opModeValue);
   syncClimateSensorButtons();
+  updateTopMachineStrip();
   setSelectedLockerText();
   if (state.ui.temperatureModalOpen) renderTemperatureReadings();
   state.chartRenderSignature = "";

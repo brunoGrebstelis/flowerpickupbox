@@ -278,6 +278,15 @@ button:focus-visible {
   gap: 1rem;
 }
 
+.section-drop-placeholder {
+  height: 4px;
+  margin: -0.5rem 1rem;
+  border-radius: 999px;
+  background: var(--accent);
+  box-shadow: 0 0 0 4px rgba(91, 91, 214, 0.12);
+  pointer-events: none;
+}
+
 .sections-list:empty::before {
   content: "No sections yet. Add one above to begin.";
   display: block;
@@ -303,7 +312,9 @@ button:focus-visible {
   padding: 0.85rem 0.9rem 0.85rem 1.15rem;
   border-bottom: 1px solid var(--border);
   cursor: grab;
+  touch-action: none;
   user-select: none;
+  -webkit-user-drag: none;
 }
 
 .section-heading-wrap {

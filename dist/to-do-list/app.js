@@ -35,6 +35,9 @@
   let pendingEdit = null;
   let pendingDelete = null;
   let dragState = null;
+  let sectionPointerState = null;
+  let dragScrollVelocity = 0;
+  let dragScrollFrame = null;
 
   function createId() {
     if (globalThis.crypto?.randomUUID) {
@@ -142,10 +145,8 @@
       const addTaskForm = sectionNode.querySelector(".add-task-form");
       const newTaskInput = sectionNode.querySelector(".new-task-input");
       const newTaskLabel = addTaskForm.querySelector("label");
-      let sectionDragAllowed = false;
 
       sectionNode.dataset.sectionId = section.id;
-      sectionNode.draggable = true;
       taskList.dataset.sectionId = section.id;
       title.textContent = section.title;
       const { completed, total } = getTotals(section.tasks);
@@ -155,34 +156,14 @@
       newTaskLabel.textContent = `New task for ${section.title}`;
       newTaskInput.setAttribute("aria-label", `New task for ${section.title}`);
 
-      sectionNode.addEventListener("pointerdown", (event) => {
-        sectionDragAllowed = Boolean(event.target.closest(".section-header")) && !event.target.closest("button, input");
+      sectionHeader.addEventListener("pointerdown", (event) => {
+        if (event.button !== 0 || event.target.closest("button, input")) return;
+        beginSectionPointer(event, sectionNode, sectionHeader);
       });
 
-      sectionNode.addEventListener("dragstart", (event) => {
-        if (event.target !== sectionNode || !sectionDragAllowed) {
-          if (event.target === sectionNode) event.preventDefault();
-          return;
-        }
-
-        startDrag(event, "section", sectionNode);
-      });
-
-      sectionNode.addEventListener("dragend", (event) => {
-        if (event.target !== sectionNode) return;
-        sectionDragAllowed = false;
-        cancelUnfinishedDrag();
-      });
-
-      sectionNode.addEventListener("dragover", (event) => {
-        if (dragState?.type !== "section" || dragState.element === sectionNode) return;
-
-        event.preventDefault();
-        event.dataTransfer.dropEffect = "move";
-        const bounds = sectionHeader.getBoundingClientRect();
-        const insertAfter = event.clientY > bounds.top + bounds.height / 2;
-        sectionsList.insertBefore(dragState.element, insertAfter ? sectionNode.nextSibling : sectionNode);
-      });
+      sectionHeader.addEventListener("pointermove", moveSectionPointer);
+      sectionHeader.addEventListener("pointerup", finishSectionPointer);
+      sectionHeader.addEventListener("pointercancel", cancelSectionPointer);
 
       taskList.addEventListener("dragover", (event) => {
         if (dragState?.type !== "task") return;
@@ -301,8 +282,123 @@
     updateOverallProgress();
   }
 
+  function beginSectionPointer(event, element, header) {
+    sectionPointerState = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      lastX: event.clientX,
+      lastY: event.clientY,
+      element,
+      header,
+      active: false
+    };
+
+    header.setPointerCapture(event.pointerId);
+  }
+
+  function activateSectionPointerDrag() {
+    if (!sectionPointerState || sectionPointerState.active) return;
+
+    const placeholder = document.createElement("div");
+    placeholder.className = "section-drop-placeholder";
+    placeholder.setAttribute("aria-hidden", "true");
+    sectionPointerState.element.insertAdjacentElement("afterend", placeholder);
+
+    sectionPointerState.active = true;
+    dragState = {
+      type: "section",
+      element: sectionPointerState.element,
+      placeholder
+    };
+    document.body.classList.add("is-reordering");
+    dragState.element.classList.add("is-dragging");
+  }
+
+  function moveSectionPointer(event) {
+    if (!sectionPointerState || event.pointerId !== sectionPointerState.pointerId) return;
+
+    sectionPointerState.lastX = event.clientX;
+    sectionPointerState.lastY = event.clientY;
+
+    if (!sectionPointerState.active) {
+      const distance = Math.hypot(
+        event.clientX - sectionPointerState.startX,
+        event.clientY - sectionPointerState.startY
+      );
+      if (distance < 6) return;
+      activateSectionPointerDrag();
+    }
+
+    event.preventDefault();
+    updateDragAutoScroll(event.clientY);
+    positionSectionPlaceholder(event.clientX, event.clientY);
+  }
+
+  function positionSectionPlaceholder(pointerX, pointerY) {
+    if (!sectionPointerState?.active || dragState?.type !== "section") return;
+
+    const target = document.elementFromPoint(pointerX, pointerY)?.closest(".todo-section");
+    if (!target || target === dragState.element) return;
+
+    const targetHeader = target.querySelector(".section-header");
+    const bounds = targetHeader.getBoundingClientRect();
+    const insertAfter = pointerY > bounds.top + bounds.height / 2;
+    sectionsList.insertBefore(
+      dragState.placeholder,
+      insertAfter ? target.nextSibling : target
+    );
+  }
+
+  function finishSectionPointer(event) {
+    if (!sectionPointerState || event.pointerId !== sectionPointerState.pointerId) return;
+
+    const pointerState = sectionPointerState;
+    if (pointerState.header.hasPointerCapture(event.pointerId)) {
+      pointerState.header.releasePointerCapture(event.pointerId);
+    }
+
+    if (!pointerState.active) {
+      sectionPointerState = null;
+      return;
+    }
+
+    event.preventDefault();
+    positionSectionPlaceholder(event.clientX, event.clientY);
+    sectionsList.insertBefore(dragState.element, dragState.placeholder);
+    dragState.placeholder.remove();
+    commitDomOrder();
+    dragState.element.classList.remove("is-dragging");
+    dragState = null;
+    sectionPointerState = null;
+    stopDragAutoScroll();
+    document.body.classList.remove("is-reordering");
+    saveState();
+    render();
+  }
+
+  function cancelSectionPointer(event) {
+    if (!sectionPointerState || event.pointerId !== sectionPointerState.pointerId) return;
+
+    const pointerState = sectionPointerState;
+    if (pointerState.header.hasPointerCapture(event.pointerId)) {
+      pointerState.header.releasePointerCapture(event.pointerId);
+    }
+
+    if (pointerState.active && dragState?.type === "section") {
+      dragState.element.classList.remove("is-dragging");
+      dragState.placeholder?.remove();
+      dragState = null;
+    }
+
+    sectionPointerState = null;
+    stopDragAutoScroll();
+    document.body.classList.remove("is-reordering");
+    render();
+  }
+
   function startDrag(event, type, element) {
-    dragState = { type, element };
+    dragState = { type, element, placeholder: null };
     event.dataTransfer.effectAllowed = "move";
     event.dataTransfer.setData("text/plain", type);
     document.body.classList.add("is-reordering");
@@ -313,9 +409,46 @@
     if (!dragState) return;
 
     dragState.element.classList.remove("is-dragging");
+    dragState.placeholder?.remove();
     dragState = null;
+    stopDragAutoScroll();
     document.body.classList.remove("is-reordering");
     render();
+  }
+
+  function updateDragAutoScroll(pointerY) {
+    const edgeSize = Math.min(120, window.innerHeight * 0.2);
+
+    if (pointerY < edgeSize) {
+      dragScrollVelocity = -Math.ceil(16 * (1 - pointerY / edgeSize));
+    } else if (pointerY > window.innerHeight - edgeSize) {
+      dragScrollVelocity = Math.ceil(16 * ((pointerY - (window.innerHeight - edgeSize)) / edgeSize));
+    } else {
+      dragScrollVelocity = 0;
+    }
+
+    if (dragScrollVelocity !== 0 && dragScrollFrame === null) {
+      dragScrollFrame = requestAnimationFrame(runDragAutoScroll);
+    }
+  }
+
+  function runDragAutoScroll() {
+    dragScrollFrame = null;
+    if (!dragState || dragScrollVelocity === 0) return;
+
+    window.scrollBy(0, dragScrollVelocity);
+    if (sectionPointerState?.active) {
+      positionSectionPlaceholder(sectionPointerState.lastX, sectionPointerState.lastY);
+    }
+    dragScrollFrame = requestAnimationFrame(runDragAutoScroll);
+  }
+
+  function stopDragAutoScroll() {
+    dragScrollVelocity = 0;
+    if (dragScrollFrame !== null) {
+      cancelAnimationFrame(dragScrollFrame);
+      dragScrollFrame = null;
+    }
   }
 
   function commitDomOrder() {
@@ -388,14 +521,37 @@
     input.focus();
   });
 
+  document.addEventListener("dragover", (event) => {
+    if (!dragState) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    updateDragAutoScroll(event.clientY);
+  });
+
+  document.addEventListener("wheel", (event) => {
+    if (!dragState) return;
+    event.preventDefault();
+    window.scrollBy(0, event.deltaY);
+    if (sectionPointerState?.active) {
+      positionSectionPlaceholder(sectionPointerState.lastX, sectionPointerState.lastY);
+    }
+  }, { passive: false });
+
   sectionsList.addEventListener("drop", (event) => {
     if (!dragState) return;
 
     event.preventDefault();
     event.stopPropagation();
+
+    if (dragState.type === "section" && dragState.placeholder) {
+      sectionsList.insertBefore(dragState.element, dragState.placeholder);
+      dragState.placeholder.remove();
+    }
+
     commitDomOrder();
     dragState.element.classList.remove("is-dragging");
     dragState = null;
+    stopDragAutoScroll();
     document.body.classList.remove("is-reordering");
     saveState();
     render();

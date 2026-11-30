@@ -179,7 +179,7 @@
 
         event.preventDefault();
         event.dataTransfer.dropEffect = "move";
-        const bounds = sectionNode.getBoundingClientRect();
+        const bounds = sectionHeader.getBoundingClientRect();
         const insertAfter = event.clientY > bounds.top + bounds.height / 2;
         sectionsList.insertBefore(dragState.element, insertAfter ? sectionNode.nextSibling : sectionNode);
       });

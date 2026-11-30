@@ -1,6 +1,8 @@
 (() => {
   "use strict";
 
+  document.title = "To Do List";
+
   const USERNAME = "bruno";
   const PASSWORD = "asdfg123";
   const STORAGE_KEY = "bruno-todo-list-v1";

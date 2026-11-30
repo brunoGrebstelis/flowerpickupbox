@@ -142,9 +142,10 @@
       const addTaskForm = sectionNode.querySelector(".add-task-form");
       const newTaskInput = sectionNode.querySelector(".new-task-input");
       const newTaskLabel = addTaskForm.querySelector("label");
+      let sectionDragAllowed = false;
 
       sectionNode.dataset.sectionId = section.id;
-      sectionHeader.draggable = true;
+      sectionNode.draggable = true;
       taskList.dataset.sectionId = section.id;
       title.textContent = section.title;
       const { completed, total } = getTotals(section.tasks);
@@ -154,16 +155,24 @@
       newTaskLabel.textContent = `New task for ${section.title}`;
       newTaskInput.setAttribute("aria-label", `New task for ${section.title}`);
 
-      sectionHeader.addEventListener("dragstart", (event) => {
-        if (event.target.closest("button, input")) {
-          event.preventDefault();
+      sectionNode.addEventListener("pointerdown", (event) => {
+        sectionDragAllowed = Boolean(event.target.closest(".section-header")) && !event.target.closest("button, input");
+      });
+
+      sectionNode.addEventListener("dragstart", (event) => {
+        if (event.target !== sectionNode || !sectionDragAllowed) {
+          if (event.target === sectionNode) event.preventDefault();
           return;
         }
 
         startDrag(event, "section", sectionNode);
       });
 
-      sectionHeader.addEventListener("dragend", cancelUnfinishedDrag);
+      sectionNode.addEventListener("dragend", (event) => {
+        if (event.target !== sectionNode) return;
+        sectionDragAllowed = false;
+        cancelUnfinishedDrag();
+      });
 
       sectionNode.addEventListener("dragover", (event) => {
         if (dragState?.type !== "section" || dragState.element === sectionNode) return;

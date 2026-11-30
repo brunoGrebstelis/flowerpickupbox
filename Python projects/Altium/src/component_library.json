@@ -39,5 +39,235 @@
       "description": "Two-position 2.54 mm header",
       "product_url": "https://www.mouser.de/c/?q=179-SSK01MPH254A2"
     }
+  },
+  {
+    "name": "NDK 32 MHz crystal approved replacement",
+    "match": {
+      "identifier": "NX2016SA32MEXS00"
+    },
+    "product": {
+      "manufacturer": "NDK",
+      "manufacturer_part_number": "NX2016SA-32M-EXS00A-CS06465",
+      "mouser_part_number": "344-NX2016SA32S06465",
+      "description": "32 MHz, 10 pF, 10 ppm, 2.0 x 1.6 mm SMD crystal",
+      "product_url": "https://www.mouser.de/de/ProductDetail/NDK/NX2016SA-32M-EXS00A-CS06465"
+    }
+  },
+  {
+    "name": "STx 200 ohm resistor correction",
+    "approved_source_stems": [
+      "Its"
+    ],
+    "source_override": {
+      "designators": [
+        "R2", "R7", "R8", "R9", "R10", "R11", "R12", "R14", "R15"
+      ],
+      "comment": "200ohm 1%",
+      "description": "200 ohm 1% 1/16W resistor",
+      "manufacturer_part_number": "RC0402FR-07200RL"
+    },
+    "match": {
+      "identifier": "RC0402FR-07200RL"
+    },
+    "product": {
+      "manufacturer": "YAGEO",
+      "manufacturer_part_number": "RC0402FR-07200RL",
+      "mouser_part_number": "603-RC0402FR-07200RL",
+      "description": "200 ohm, 1%, 1/16W, 0402 thick-film resistor",
+      "product_url": "https://www.mouser.de/de/ProductDetail/YAGEO/RC0402FR-07200RL"
+    }
+  },
+  {
+    "name": "STx C3/C6 10 uF capacitor correction",
+    "approved_source_stems": [
+      "Its"
+    ],
+    "source_override": {
+      "designators": [
+        "C3", "C6"
+      ],
+      "comment": "10uF",
+      "description": "10uF 10V X5R 20% capacitor",
+      "manufacturer_part_number": "MCASL168BB5106MTNA01"
+    },
+    "match": {
+      "identifier": "MCASL168BB5106MTNA01"
+    },
+    "product": {
+      "manufacturer": "TAIYO YUDEN",
+      "manufacturer_part_number": "MCASL168BB5106MTNA01",
+      "mouser_part_number": "963-MCASL168BB5106MT",
+      "description": "10uF 10V X5R 20% 0603 MLCC",
+      "product_url": "https://www.mouser.de/de/ProductDetail/TAIYO-YUDEN/MCASL168BB5106MTNA01"
+    }
+  },
+  {
+    "name": "STx C8/C9/C10/C14/C15 100 nF correction",
+    "approved_source_stems": [
+      "Its"
+    ],
+    "source_override": {
+      "designators": [
+        "C8", "C9", "C10", "C14", "C15"
+      ],
+      "comment": "0.1uF",
+      "description": "0.1uF capacitor 0402"
+    }
+  },
+  {
+    "name": "STx C37/C38 5 pF correction",
+    "approved_source_stems": [
+      "Its"
+    ],
+    "source_override": {
+      "designators": [
+        "C37", "C38"
+      ],
+      "comment": "5pF",
+      "description": "5pF 50V C0G capacitor 0402",
+      "manufacturer_part_number": "04025U5R0BAT2A"
+    }
+  },
+  {
+    "name": "STx D4 UDFN secure element correction",
+    "approved_source_stems": [
+      "Its"
+    ],
+    "source_override": {
+      "designators": [
+        "D4"
+      ],
+      "comment": "ATECC608A-MAHDA-S",
+      "description": "ATECC608A I2C secure element UDFN-8 2 x 3 mm",
+      "manufacturer_part_number": "ATECC608A-MAHDA-S"
+    },
+    "match": {
+      "identifier": "ATECC608A-MAHDA-S"
+    },
+    "product": {
+      "manufacturer": "Microchip Technology",
+      "manufacturer_part_number": "ATECC608A-MAHDA-S",
+      "mouser_part_number": "556-ATECC608AMAHDAS",
+      "description": "ATECC608A I2C secure element, UDFN-8 2 x 3 mm",
+      "product_url": "https://www.mouser.de/de/ProductDetail/Microchip-Technology/ATECC608A-MAHDA-S"
+    }
+  },
+  {
+    "name": "STx VT1/VT2 original MOSFET",
+    "match": {
+      "identifier": "2N7002BKW,115"
+    },
+    "product": {
+      "manufacturer": "Nexperia",
+      "manufacturer_part_number": "2N7002BKW,115",
+      "mouser_part_number": "771-2N7002BKW115",
+      "description": "N-channel MOSFET, SOT-323 / SC-70",
+      "product_url": "https://www.mouser.de/de/ProductDetail/Nexperia/2N7002BKW115"
+    }
+  },
+  {
+    "name": "STx R1 226 kohm correction",
+    "approved_source_stems": [
+      "Its"
+    ],
+    "source_override": {
+      "designators": [
+        "R1"
+      ],
+      "comment": "226kohm",
+      "description": "226kohm resistor 0402"
+    }
+  },
+  {
+    "name": "STx R4 10 kohm correction",
+    "approved_source_stems": [
+      "Its"
+    ],
+    "source_override": {
+      "designators": [
+        "R4"
+      ],
+      "comment": "10kohm",
+      "description": "10kohm resistor 0402"
+    }
+  },
+  {
+    "name": "STx R5/R6/R16 10 kohm correction",
+    "approved_source_stems": [
+      "Its"
+    ],
+    "source_override": {
+      "designators": [
+        "R5", "R6", "R16"
+      ],
+      "comment": "10kohm",
+      "description": "10kohm resistor 0402"
+    }
+  },
+  {
+    "name": "STx R17 47 kohm correction",
+    "approved_source_stems": [
+      "Its"
+    ],
+    "source_override": {
+      "designators": [
+        "R17"
+      ],
+      "comment": "47kohm",
+      "description": "47kohm resistor 0402"
+    }
+  },
+  {
+    "name": "STx L24 approved 2.2 uH replacement",
+    "approved_source_stems": [
+      "Its"
+    ],
+    "source_override": {
+      "designators": [
+        "L24"
+      ],
+      "comment": "2.2uH",
+      "description": "2.2uH 20% 0402 power inductor",
+      "manufacturer_part_number": "LSCND1006HKT2R2MF"
+    }
+  },
+  {
+    "name": "STx D5 identity conflict",
+    "approved_source_stems": [
+      "Its"
+    ],
+    "match": {
+      "designator": "D5"
+    },
+    "force_unresolved_reason": "Conflicting source identity: BOM Comment says MAX17220 while Description/LibRef say MAX17222. Confirm the schematic before ordering; no part was added automatically."
+  },
+  {
+    "name": "STx button CR2430 separate battery contacts",
+    "match": {
+      "designator": "X1",
+      "identifier": "CR2430"
+    },
+    "approved_source_stems": [
+      "Its"
+    ],
+    "fallback_reason": "CR2430 requires two separate battery contacts/connectors (Mouser 534-112 negative and 534-110 positive). Automatic addition is approved only for the STx button BOM.",
+    "products": [
+      {
+        "label": "negative contact",
+        "manufacturer": "Keystone Electronics",
+        "manufacturer_part_number": "112",
+        "mouser_part_number": "534-112",
+        "description": "CR2430 negative battery contact",
+        "product_url": "https://www.mouser.de/de/ProductDetail/Keystone-Electronics/112"
+      },
+      {
+        "label": "positive contact",
+        "manufacturer": "Keystone Electronics",
+        "manufacturer_part_number": "110",
+        "mouser_part_number": "534-110",
+        "description": "CR2430 positive battery contact",
+        "product_url": "https://www.mouser.de/de/ProductDetail/Keystone-Electronics/110"
+      }
+    ]
   }
 ]

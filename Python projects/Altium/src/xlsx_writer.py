@@ -69,10 +69,14 @@ def write_output_workbooks(
     parser_warnings: Sequence[str],
     api_status: str,
 ) -> tuple[Path, Path]:
-    output_dir.mkdir(parents=True, exist_ok=True)
+    mouser_dir = output_dir / "MOUSER"
+    unresolved_dir = output_dir / "UNRESOLVED"
+    text_dir = output_dir / "TXT"
+    for directory in (mouser_dir, unresolved_dir, text_dir):
+        directory.mkdir(parents=True, exist_ok=True)
     output_name = _safe_output_name(source_file.stem)
-    bom_path = output_dir / f"MOUSER_{output_name}.xlsx"
-    unresolved_path = output_dir / f"MOUSER_{output_name}_unresolved.xlsx"
+    bom_path = mouser_dir / f"MOUSER_{output_name}.xlsx"
+    unresolved_path = unresolved_dir / f"UNRESOLVED_{output_name}.xlsx"
     _write_main_workbook(
         bom_path,
         source_file,
@@ -84,7 +88,7 @@ def write_output_workbooks(
     )
     _write_unresolved_workbook(unresolved_path, source_file, components)
     _write_unresolved_text(
-        output_dir / f"MOUSER_{output_name}_unresolved.txt",
+        text_dir / f"UNRESOLVED_{output_name}.txt",
         source_file,
         components,
     )

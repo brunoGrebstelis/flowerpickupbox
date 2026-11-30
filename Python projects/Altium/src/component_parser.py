@@ -189,17 +189,27 @@ def normalize_footprint(text: str) -> str:
 
 def probable_part_number(value: str) -> str:
     token = value.strip()
-    if not token or len(token) < 5 or len(token) > 80 or re.search(r"\s|,", token):
+    if not token or len(token) < 5 or len(token) > 80 or re.search(r"\s", token):
+        return ""
+    if "," in token and not re.fullmatch(
+        r"[A-Za-z0-9#_./+()-]+,[A-Za-z0-9#_./+()-]+", token
+    ):
         return ""
     if token.casefold() in DNP_MARKERS:
         return ""
     if normalize_footprint(token) in STANDARD_PACKAGES:
         return ""
+    if re.fullmatch(
+        r"(?:R|C|L|FB|RES|CAP|IND|BEAD)[_-]?(?:01005|0201|0402|0603|0805|1206|1210|1812|2010|2512)",
+        token,
+        re.I,
+    ):
+        return ""
     if re.fullmatch(r"(?:CAP|RES|LED|IND|HDR)[_-].+", token, re.I):
         return ""
     if re.fullmatch(r"RASPBERRY[_ -]?PI(?:[_ -]?\d+)?", token, re.I):
         return ""
-    if not re.fullmatch(r"[A-Za-z0-9#_./+()-]+", token):
+    if not re.fullmatch(r"[A-Za-z0-9#_./+(),-]+", token):
         return ""
     if sum(character.isdigit() for character in token) >= 8:
         return token
@@ -335,12 +345,9 @@ def _apply_common_defaults(component: Component) -> None:
         and component.value_base is not None
         and component.voltage_v is None
     ):
-        if component.value_base <= 1e-6:
-            component.voltage_v = 50.0
-        elif component.value_base <= 10e-6:
-            component.voltage_v = 25.0
-        else:
-            component.voltage_v = 10.0
+        component.voltage_v = _common_capacitor_voltage(
+            component.value_base, component.footprint
+        )
         component.voltage_is_default = True
         component.warnings.append(
             f"BOM voltage missing; used common {component.voltage_v:g}V selection default."
@@ -366,6 +373,26 @@ def _apply_common_defaults(component: Component) -> None:
         component.warnings.append(
             f"BOM power missing; used common {common_power:g}W rating for {component.footprint or 'this package'}."
         )
+
+
+def _common_capacitor_voltage(value_f: float, footprint: str) -> float:
+    """Choose a practical common MLCC voltage when the BOM gives no rating."""
+    package = footprint.casefold()
+    if value_f <= 100.001e-9:
+        return 50.0
+    if value_f <= 1.000001e-6:
+        return {"0201": 10.0, "0402": 16.0, "0603": 25.0}.get(package, 25.0)
+    if value_f <= 4.700001e-6:
+        return {"0201": 6.3, "0402": 6.3, "0603": 16.0, "0805": 25.0}.get(
+            package, 16.0
+        )
+    if value_f <= 10.000001e-6:
+        return {"0201": 4.0, "0402": 6.3, "0603": 10.0, "0805": 16.0}.get(
+            package, 10.0
+        )
+    return {"0201": 4.0, "0402": 4.0, "0603": 6.3, "0805": 10.0}.get(
+        package, 10.0
+    )
 
 
 def _specification_conflicts(kind: str, comment: str, description: str) -> list[str]:

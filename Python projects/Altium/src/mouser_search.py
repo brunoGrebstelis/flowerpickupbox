@@ -21,7 +21,7 @@ from component_parser import (
     values_equal,
 )
 from component_library import apply_local_library
-from models import CandidateSuggestion, Component, MouserProduct
+from models import CandidateSuggestion, Component, MouserProduct, PriceBreak
 
 
 PrintFn = Callable[[str], None]
@@ -31,6 +31,7 @@ MAX_RESULTS = 50
 MAX_CALLS_PER_MINUTE = 30
 CACHE_TTL_SECONDS = 6 * 60 * 60
 MOUSER_DE_SEARCH_ROOT = "https://www.mouser.de/c/?q="
+PARAMETER_SUBSTITUTION_TYPES = {"resistor", "capacitor", "inductor"}
 
 
 class MouserSearchError(RuntimeError):
@@ -167,7 +168,14 @@ class MouserSearchClient:
                     continue
                 raw_key = json.loads(encoded_key)
                 key = (str(raw_key[0]), str(raw_key[1]), bool(raw_key[2]))
-                self._cache[key] = [MouserProduct(**item) for item in entry.get("products", [])]
+                products = []
+                for item in entry.get("products", []):
+                    product_data = dict(item)
+                    product_data["price_breaks"] = [
+                        PriceBreak(**price) for price in product_data.get("price_breaks", [])
+                    ]
+                    products.append(MouserProduct(**product_data))
+                self._cache[key] = products
         except (OSError, ValueError, TypeError, KeyError):
             self._cache = {}
 
@@ -204,13 +212,27 @@ def resolve_components(
         if component.status == "excluded":
             print_fn(f"    EXCLUDED: {component.reason}")
             continue
+        if component.status == "verified" and component.selected is not None:
+            try:
+                _validate_library_selection(component, client, api_problem)
+            except MouserSearchAuthenticationError:
+                raise
+            except MouserSearchError as exc:
+                component.status = "unresolved"
+                component.reason = f"Mouser availability check failed: {exc}"
+                component.selected = None
+            _print_library_result(component, print_fn)
+            continue
         if apply_local_library(component):
-            assert component.selected is not None
-            print_fn(
-                f"    VERIFIED FROM LOCAL LIBRARY: "
-                f"{component.selected.manufacturer_part_number} / "
-                f"{component.selected.mouser_part_number}, quantity {component.order_quantity}"
-            )
+            try:
+                _validate_library_selection(component, client, api_problem)
+            except MouserSearchAuthenticationError:
+                raise
+            except MouserSearchError as exc:
+                component.status = "unresolved"
+                component.reason = f"Mouser availability check failed: {exc}"
+                component.selected = None
+            _print_library_result(component, print_fn)
             continue
         if component.reason:
             component.status = "unresolved"
@@ -236,6 +258,107 @@ def resolve_components(
             )
         else:
             print_fn(f"    UNRESOLVED: {component.reason}")
+
+
+def _validate_library_selection(
+    component: Component,
+    client: MouserSearchClient | None,
+    api_problem: str,
+) -> None:
+    """Require live, sufficient stock before a library part enters the upload.
+
+    Library entries establish identity only.  They must not bypass current
+    availability, MOQ, or order-multiple checks and must never create a
+    backorder.
+    """
+    approved = component.selected
+    assert approved is not None
+    if client is None:
+        component.status = "unresolved"
+        component.reason = (
+            f"Approved Mouser part {approved.mouser_part_number}, but availability "
+            f"could not be verified: {api_problem or 'Mouser Search API is unavailable.'}"
+        )
+        component.suggestions = [
+            CandidateSuggestion(
+                manufacturer_part_number=approved.manufacturer_part_number,
+                mouser_part_number=approved.mouser_part_number,
+                manufacturer=approved.manufacturer,
+                stock=0,
+                product_url=approved.product_url,
+                reason="Availability not verified; excluded to prevent a backorder.",
+            )
+        ]
+        component.selected = None
+        component.order_quantity = component.requested_quantity
+        return
+
+    products = client.search_part_number(approved.mouser_part_number)
+    exact = [
+        product for product in products
+        if _normalize_part_number(product.mouser_part_number)
+        == _normalize_part_number(approved.mouser_part_number)
+    ]
+    if not exact:
+        products = client.search_part_number(approved.manufacturer_part_number)
+        exact = [
+            product for product in products
+            if _normalize_part_number(product.manufacturer_part_number)
+            == _normalize_part_number(approved.manufacturer_part_number)
+        ]
+    if not exact:
+        component.status = "unresolved"
+        component.reason = (
+            f"Approved Mouser part {approved.mouser_part_number} was not returned "
+            "by the live Mouser search; it was excluded from the upload."
+        )
+        component.selected = None
+        component.order_quantity = component.requested_quantity
+        return
+
+    product = max(exact, key=lambda candidate: candidate.stock)
+    order_quantity = adjusted_quantity(
+        component.requested_quantity,
+        product.minimum_order_quantity,
+        product.order_multiple,
+    )
+    if product.stock < order_quantity:
+        component.status = "unresolved"
+        component.reason = (
+            f"Approved Mouser part {product.mouser_part_number} has stock "
+            f"{product.stock}, below the full required quantity {order_quantity}; "
+            "excluded to prevent a backorder."
+        )
+        component.suggestions = [
+            CandidateSuggestion(
+                manufacturer_part_number=product.manufacturer_part_number,
+                mouser_part_number=product.mouser_part_number,
+                manufacturer=product.manufacturer,
+                stock=product.stock,
+                product_url=product.product_url,
+                reason=component.reason,
+            )
+        ]
+        component.selected = None
+        component.order_quantity = component.requested_quantity
+        return
+
+    component.warnings = [
+        warning for warning in component.warnings
+        if "check live Mouser stock" not in warning
+    ]
+    _select(component, product, "User-approved library identity; live stock verified")
+
+
+def _print_library_result(component: Component, print_fn: PrintFn) -> None:
+    if component.status == "verified" and component.selected is not None:
+        print_fn(
+            f"    VERIFIED FROM LIBRARY WITH LIVE STOCK: "
+            f"{component.selected.manufacturer_part_number} / "
+            f"{component.selected.mouser_part_number}, quantity {component.order_quantity}"
+        )
+    else:
+        print_fn(f"    UNRESOLVED: {component.reason}")
 
 
 def manual_search_query(component: Component) -> str:
@@ -322,7 +445,24 @@ def _resolve_one(
             )
             return
 
-    if component.component_type not in {"resistor", "capacitor"}:
+    # A package is not an electrical specification.  Never choose a generic
+    # resistor, capacitor, or inductor from footprint alone: doing so can turn
+    # an unknown 0402 part into an arbitrary resistance/capacitance/inductance.
+    # Exact/user-approved MPN matches above remain valid even when the BOM omits
+    # the value because the identity itself is unambiguous.
+    if (
+        component.component_type in PARAMETER_SUBSTITUTION_TYPES
+        and component.value_base is None
+    ):
+        component.suggestions = []
+        component.status = "unresolved"
+        component.reason = (
+            f"Electrical value is missing for this {component.component_type}; "
+            "the footprint alone is insufficient, so no substitute was selected."
+        )
+        return
+
+    if component.component_type not in PARAMETER_SUBSTITUTION_TYPES:
         component.suggestions = _suggestions(
             _evaluate_products(component, _deduplicate(searched_products), exact_identity=True),
             component.requested_quantity,
@@ -520,7 +660,7 @@ def _compare_component_to_product(
     elif component.orientation and offered.orientation != component.orientation:
         rejected.append("orientation does not match")
 
-    if not exact_identity and component.component_type not in {"resistor", "capacitor"}:
+    if not exact_identity and component.component_type not in PARAMETER_SUBSTITUTION_TYPES:
         rejected.append("non-passive substitution requires an exact identifier")
     return notes, list(dict.fromkeys(rejected))
 
@@ -574,7 +714,7 @@ def _unresolved_reason(
     component: Component,
     evaluated: Sequence[tuple[MouserProduct, list[str], list[str]]],
 ) -> str:
-    if not component.identifier_hints and component.component_type not in {"resistor", "capacitor"}:
+    if not component.identifier_hints and component.component_type not in PARAMETER_SUBSTITUTION_TYPES:
         return "No reliable manufacturer part number; non-passive substitutions are not automatic."
     if not component.value and component.component_type in {"resistor", "capacitor", "inductor", "crystal"}:
         return "Electrical value could not be determined."
@@ -588,12 +728,7 @@ def _resolve_exact_product(
     component: Component,
     evaluated: Sequence[tuple[MouserProduct, list[str], list[str]]],
 ) -> str:
-    """Resolve an exact MPN, preserving shortages/discrepancies as warnings.
-
-    A positive-stock exact identity belongs in the resolved sheet. A primary
-    value mismatch for a resistor/capacitor is the exception: selecting a 7 mΩ
-    part for a requested 2.5 mΩ would be unsafe, so parameter search continues.
-    """
+    """Resolve an exact MPN only when the full adjusted quantity is in stock."""
     if not evaluated:
         return "unresolved"
     ranked = sorted(evaluated, key=lambda item: item[0].stock, reverse=True)
@@ -604,15 +739,15 @@ def _resolve_exact_product(
             f"Source MPN {product.manufacturer_part_number} conflicts with the first-field value; searched by parameters instead."
         )
         return "parameter_fallback"
-    if product.stock <= 0:
+    required = adjusted_quantity(
+        component.requested_quantity,
+        product.minimum_order_quantity,
+        product.order_multiple,
+    )
+    if product.stock < required:
         return "unresolved"
 
     _select(component, product, "Exact manufacturer part-number match")
-    adjusted = component.order_quantity
-    if product.stock < adjusted:
-        component.warnings.append(
-            f"Stock shortage: Mouser reports {product.stock}, but {adjusted} are required. Exact MPN retained."
-        )
     lifecycle = product.lifecycle_status.strip()
     if lifecycle and any(
         word in lifecycle.casefold()
@@ -734,6 +869,18 @@ def _product_from_api(part: dict[str, Any]) -> MouserProduct:
     lifecycle = str(part.get("LifecycleStatus") or "").strip()
     if not lifecycle and part.get("IsDiscontinued") is True:
         lifecycle = "Discontinued"
+    price_breaks = []
+    for item in part.get("PriceBreaks") or []:
+        quantity = _integer(item.get("Quantity"), 0)
+        unit_price = _decimal_price(
+            item.get("PriceWithoutCurrency") or item.get("Price")
+        )
+        if quantity > 0 and unit_price is not None:
+            price_breaks.append(PriceBreak(
+                quantity=quantity,
+                unit_price=unit_price,
+                currency=str(item.get("Currency") or "EUR").strip() or "EUR",
+            ))
     return MouserProduct(
         mouser_part_number=str(part.get("MouserPartNumber") or "").strip(),
         manufacturer_part_number=str(part.get("ManufacturerPartNumber") or "").strip(),
@@ -746,12 +893,29 @@ def _product_from_api(part: dict[str, Any]) -> MouserProduct:
         lifecycle_status=lifecycle,
         product_url=str(part.get("ProductDetailUrl") or "").strip(),
         attributes=attributes,
+        price_breaks=sorted(price_breaks, key=lambda price: price.quantity),
     )
 
 
 def _integer(value: Any, default: int) -> int:
     match = re.search(r"\d[\d.,\s]*", str(value or ""))
     return int(re.sub(r"\D", "", match.group(0))) if match else default
+
+
+def _decimal_price(value: Any) -> float | None:
+    text = str(value or "").strip().replace("\u00a0", "")
+    match = re.search(r"\d[\d.,]*", text)
+    if not match:
+        return None
+    number = match.group(0)
+    if "," in number and "." in number:
+        number = number.replace(",", "") if number.rfind(".") > number.rfind(",") else number.replace(".", "").replace(",", ".")
+    elif "," in number:
+        number = number.replace(",", ".")
+    try:
+        return float(number)
+    except ValueError:
+        return None
 
 
 def _deduplicate(products: Sequence[MouserProduct]) -> list[MouserProduct]:

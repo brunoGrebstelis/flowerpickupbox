@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import math
 import re
+from io import BytesIO
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterable, Sequence
+from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
 from openpyxl import load_workbook
 from openpyxl.worksheet.worksheet import Worksheet
@@ -72,8 +74,8 @@ def read_workbook(
     input_fn: InputFn = input,
     print_fn: PrintFn = print,
 ) -> tuple[WorkbookLayout, list[RawBomRow], list[str]]:
-    workbook = load_workbook(path, read_only=True, data_only=True)
-    warnings: list[str] = []
+    workbook, style_warnings = _load_workbook(path)
+    warnings: list[str] = list(style_warnings)
     try:
         candidates: list[tuple[Worksheet, int, list[str], int]] = []
         for sheet in workbook.worksheets:
@@ -137,6 +139,75 @@ def read_workbook(
         return layout, rows, warnings
     finally:
         workbook.close()
+
+
+def _load_workbook(path: Path):
+    """Load a BOM, repairing known non-standard Excel style attributes in memory."""
+    try:
+        with ZipFile(path, "r") as source:
+            styles = source.read("xl/styles.xml")
+    except BadZipFile:
+        raise ValueError(f"{path.name} is not a valid Excel .xlsx file.") from None
+    except KeyError:
+        return load_workbook(path, read_only=True, data_only=True), []
+
+    if not re.search(rb"\s(?:xfid|xxid)\s*=", styles):
+        return load_workbook(path, read_only=True, data_only=True), []
+
+    repaired_bytes, repair_count = _repair_style_attributes(path)
+    if repair_count == 0:
+        raise ValueError(
+            f"{path.name} contains unsupported Excel style metadata and could not be repaired."
+        ) from None
+    workbook = load_workbook(repaired_bytes, read_only=True, data_only=True)
+    warning = (
+        f"Input workbook contained {repair_count} malformed Excel style attribute(s); "
+        "they were repaired in memory and the original file was not changed."
+    )
+    return workbook, [warning]
+
+
+def _repair_style_attributes(path: Path) -> tuple[BytesIO, int]:
+    output = BytesIO()
+    repair_count = 0
+    with ZipFile(path, "r") as source, ZipFile(output, "w", ZIP_DEFLATED) as target:
+        for info in source.infolist():
+            data = source.read(info.filename)
+            if info.filename == "xl/styles.xml":
+                data, repair_count = _repair_style_tags(data)
+            target.writestr(info, data)
+    output.seek(0)
+    return output, repair_count
+
+
+def _repair_style_tags(styles: bytes) -> tuple[bytes, int]:
+    invalid_attribute = re.compile(
+        rb"\s+(?:xfid|xxid)\s*=\s*(?:\"[^\"]*\"|'[^']*')"
+    )
+    repair_count = 0
+
+    def repair_tag(match: re.Match[bytes]) -> bytes:
+        nonlocal repair_count
+        tag = match.group(0)
+        invalid = list(invalid_attribute.finditer(tag))
+        if not invalid:
+            return tag
+        repair_count += len(invalid)
+        has_valid_xf_id = re.search(rb"\sxfId\s*=", tag) is not None
+        first = True
+
+        def repair_attribute(attribute_match: re.Match[bytes]) -> bytes:
+            nonlocal first
+            attribute = attribute_match.group(0)
+            if has_valid_xf_id or not first:
+                return b""
+            first = False
+            return re.sub(rb"(?:xfid|xxid)", b"xfId", attribute, count=1)
+
+        return invalid_attribute.sub(repair_attribute, tag)
+
+    repaired = re.sub(rb"<[^<>]+>", repair_tag, styles)
+    return repaired, repair_count
 
 
 def detect_quantity_basis(rows: Sequence[RawBomRow]) -> QuantityDetection:

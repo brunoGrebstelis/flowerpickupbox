@@ -1,4 +1,4 @@
-"""Convert a chaotic Altium BOM into structured Mouser Excel workbooks."""
+"""Convert a chaotic Altium BOM into supplier procurement reports."""
 
 from __future__ import annotations
 
@@ -14,8 +14,9 @@ from pathlib import Path
 SRC_DIR = Path(__file__).resolve().parent
 PROJECT_DIR = SRC_DIR.parent
 BOM_DIR = PROJECT_DIR / "bom_current"
-OUTPUT_DIR = PROJECT_DIR / "MOUSER_BOM"
-CACHE_PATH = OUTPUT_DIR / "mouser_search_cache.json"
+OUTPUT_DIR = PROJECT_DIR / "OUTPUT_BOM"
+CACHE_PATH = OUTPUT_DIR / "CACHE" / "mouser_search_cache.json"
+CREDENTIALS_PATH = PROJECT_DIR / "API" / "keys.json"
 SEARCH_API_SIGNUP_URL = "https://www.mouser.de/api-search/"
 
 
@@ -45,6 +46,12 @@ try:
         read_workbook,
     )
     from component_parser import parse_and_group_components
+    from component_library import (
+        apply_source_library_overrides,
+        expand_project_library_components,
+    )
+    from api_credentials import load_credentials, save_mouser_key
+    from comparison_writer import write_supplier_reports
     from mouser_search import (
         MouserSearchAuthenticationError,
         MouserSearchClient,
@@ -52,6 +59,8 @@ try:
         resolve_components,
     )
     from quantity_calculator import prompt_nonnegative_int, prompt_positive_int
+    from procurement import build_comparison_lines
+    from wurth_client import configuration_status as wurth_configuration_status
     from xlsx_writer import copy_bom_to_downloads, write_output_workbooks
 except ModuleNotFoundError as exc:
     if exc.name == "openpyxl":
@@ -65,7 +74,7 @@ except ModuleNotFoundError as exc:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Create structured Mouser BOM and unresolved-parts Excel workbooks."
+        description="Compare Mouser/Wurth sourcing and create structured BOM reports."
     )
     parser.add_argument(
         "--bom",
@@ -75,16 +84,22 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--no-search",
         action="store_true",
-        help="parse and write workbooks without calling the Mouser Search API",
+        help="parse and write reports without calling supplier APIs",
     )
     return parser.parse_args()
 
 
 def run() -> int:
     args = parse_args()
-    print("Altium BOM -> structured Mouser workbooks\n")
+    print("Altium BOM -> Mouser/Wurth procurement comparison\n")
+    supplier_mode = _prompt_supplier_mode()
+    use_mouser = supplier_mode in {"mouser", "both"}
+    use_wurth = supplier_mode in {"wurth", "both"}
+    credentials = load_credentials(CREDENTIALS_PATH)
     source_file = _resolve_bom_path(args.bom)
     _, rows, parser_warnings = read_workbook(source_file)
+    rows, library_warnings = apply_source_library_overrides(rows, source_file)
+    parser_warnings.extend(library_warnings)
 
     detection = detect_quantity_basis(rows)
     if detection.basis:
@@ -102,6 +117,7 @@ def run() -> int:
         "How many extra pieces of each unique resistor/capacitor should be ordered? "
     )
     components = parse_and_group_components(rows, boards, passive_extra)
+    components = expand_project_library_components(components, source_file)
     print(
         f"\nNormalized {len(rows)} source rows into {len(components)} logical component lines."
     )
@@ -110,8 +126,21 @@ def run() -> int:
         client = None
         api_status = "Offline mode requested with --no-search"
         api_problem = "Online lookup was skipped; use the Mouser search link in the workbook."
-    else:
+        wurth_api_status = "Offline mode requested with --no-search"
+    elif use_mouser:
         client, api_status, api_problem = _prompt_for_search_client()
+        wurth_api_status = (
+            wurth_configuration_status(credentials)
+            if use_wurth else "Wurth was not selected for this run."
+        )
+        if use_wurth:
+            print(f"Wurth API: {wurth_api_status}")
+    else:
+        client = None
+        api_status = "Mouser was not selected for this run."
+        api_problem = "Mouser lookup was not selected."
+        wurth_api_status = wurth_configuration_status(credentials)
+        print(f"Wurth API: {wurth_api_status}")
 
     try:
         resolve_components(components, client, api_problem)
@@ -119,18 +148,15 @@ def run() -> int:
         for component in components:
             if component.status == "unresolved" and not component.reason:
                 component.reason = "Not processed because the run was interrupted."
-        bom_path, unresolved_path = write_output_workbooks(
-            OUTPUT_DIR,
-            source_file,
-            components,
-            boards,
-            passive_extra,
-            parser_warnings,
-            "Search interrupted; partial results saved",
+        report_paths = _write_selected_reports(
+            supplier_mode, source_file, components, boards, passive_extra,
+            parser_warnings, "Search interrupted; partial results saved",
+            wurth_api_status,
         )
-        print(f"\nPartial results saved: {bom_path}")
-        print(f"Partial unresolved report: {unresolved_path}")
-        _copy_to_downloads_with_warning(bom_path, source_file)
+        print("\nPartial reports saved:")
+        _print_report_paths(report_paths)
+        if "mouser" in report_paths:
+            _copy_to_downloads_with_warning(report_paths["mouser"], source_file)
         raise
     except MouserSearchAuthenticationError as exc:
         api_problem = f"Search API authorization failed during processing: {exc}"
@@ -140,21 +166,22 @@ def run() -> int:
             if component.status == "unresolved" and not component.reason:
                 component.reason = api_problem
 
-    bom_path, unresolved_path = write_output_workbooks(
-        OUTPUT_DIR,
-        source_file,
-        components,
-        boards,
-        passive_extra,
-        parser_warnings,
-        api_status,
+    report_paths = _write_selected_reports(
+        supplier_mode, source_file, components, boards, passive_extra,
+        parser_warnings, api_status, wurth_api_status,
     )
     counts = Counter(component.status for component in components)
-    print(
-        "\nFinished: "
-        f"verified {counts['verified']}, unresolved {counts['unresolved']}, "
-        f"excluded {counts['excluded']}."
-    )
+    if use_mouser:
+        print(
+            "\nFinished: "
+            f"verified {counts['verified']}, unresolved {counts['unresolved']}, "
+            f"excluded {counts['excluded']}."
+        )
+    else:
+        print(
+            f"\nFinished Wurth report preparation: {len(components)} component lines, "
+            f"excluded {counts['excluded']}."
+        )
     excluded_components = [
         component for component in components if component.status == "excluded"
     ]
@@ -166,10 +193,73 @@ def run() -> int:
                 f"  - {row_label} {component.source_rows_text}: "
                 f"{component.designators or component.display_name} — {component.reason}"
             )
-    print(f"Structured BOM: {bom_path}")
-    print(f"Unresolved parts: {unresolved_path}")
-    _copy_to_downloads_with_warning(bom_path, source_file)
+    _print_report_paths(report_paths)
+    if "mouser" in report_paths:
+        _copy_to_downloads_with_warning(report_paths["mouser"], source_file)
     return 0
+
+
+def _prompt_supplier_mode(input_fn=input) -> str:
+    print("Choose supplier processing mode:")
+    print("  A) Mouser")
+    print("  B) Wurth Elektronik")
+    print("  C) Both (price and availability comparison)")
+    while True:
+        answer = input_fn("Selection [A/B/C]: ").strip().casefold()
+        if answer in {"a", "m", "mouser"}:
+            return "mouser"
+        if answer in {"b", "w", "wurth", "wuerth"}:
+            return "wurth"
+        if answer in {"c", "both"}:
+            return "both"
+        print("Enter A for Mouser, B for Wurth Elektronik, or C for both.")
+
+
+def _write_selected_reports(
+    supplier_mode: str,
+    source_file: Path,
+    components,
+    boards: int,
+    passive_extra: int,
+    parser_warnings,
+    mouser_api_status: str,
+    wurth_api_status: str,
+) -> dict[str, Path]:
+    paths: dict[str, Path] = {}
+    if supplier_mode in {"mouser", "both"}:
+        bom_path, unresolved_path = write_output_workbooks(
+            OUTPUT_DIR, source_file, components, boards, passive_extra,
+            parser_warnings, mouser_api_status,
+        )
+        paths["mouser"] = bom_path
+        paths["unresolved"] = unresolved_path
+    if supplier_mode in {"wurth", "both"}:
+        comparison_path, wurth_path, wurth_text_path = write_supplier_reports(
+            OUTPUT_DIR,
+            source_file,
+            build_comparison_lines(components, wurth_api_status),
+            wurth_api_status,
+            include_comparison=supplier_mode == "both",
+        )
+        if comparison_path is not None:
+            paths["comparison"] = comparison_path
+        paths["wurth"] = wurth_path
+        paths["wurth_text"] = wurth_text_path
+        paths["combined_wurth_text"] = OUTPUT_DIR / "TXT" / "WURTH.txt"
+    return paths
+
+
+def _print_report_paths(paths: dict[str, Path]) -> None:
+    labels = {
+        "mouser": "Mouser workbook",
+        "unresolved": "Unresolved workbook",
+        "comparison": "Supplier comparison",
+        "wurth": "Wurth workbook",
+        "wurth_text": "Wurth text report",
+        "combined_wurth_text": "Combined Wurth text",
+    }
+    for key, path in paths.items():
+        print(f"{labels[key]}: {path}")
 
 
 def _copy_to_downloads_with_warning(bom_path: Path, source_file: Path) -> None:
@@ -214,12 +304,17 @@ def _prompt_for_search_client() -> tuple[MouserSearchClient | None, str, str]:
     print("The key shown under My Account > Manage APIs is for Cart/Order and will not work here.")
     print(f"Search API registration: {SEARCH_API_SIGNUP_URL}")
 
+    credentials = load_credentials(CREDENTIALS_PATH)
+    stored_key = str(credentials.get("mouser_search_api_key", "")).strip()
     environment_key = os.environ.get("MOUSER_SEARCH_API_KEY", "").strip()
     first_attempt = True
     while True:
         if first_attempt and environment_key:
             search_key = environment_key
             print("Using MOUSER_SEARCH_API_KEY from the current process environment.")
+        elif first_attempt and stored_key:
+            search_key = stored_key
+            print("Using the Mouser Search API key from API/keys.json.")
         else:
             search_key = getpass.getpass(
                 "Search API key from Mouser's email (hidden; Enter for offline workbook): "
@@ -264,6 +359,12 @@ def _prompt_for_search_client() -> tuple[MouserSearchClient | None, str, str]:
                 )
             raise KeyboardInterrupt
         print("Search API access verified.")
+        if search_key != stored_key:
+            try:
+                save_mouser_key(CREDENTIALS_PATH, search_key)
+                print("Saved the validated Mouser key in the Git-ignored API/keys.json file.")
+            except OSError as exc:
+                print(f"WARNING: Could not save the Mouser API key locally: {exc}")
         return candidate, "Search API access verified", ""
 
 

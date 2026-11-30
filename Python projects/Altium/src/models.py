@@ -50,6 +50,13 @@ class ParsedSpec:
 
 
 @dataclass(slots=True)
+class PriceBreak:
+    quantity: int
+    unit_price: float
+    currency: str = "EUR"
+
+
+@dataclass(slots=True)
 class MouserProduct:
     mouser_part_number: str
     manufacturer_part_number: str
@@ -62,6 +69,7 @@ class MouserProduct:
     lifecycle_status: str
     product_url: str
     attributes: dict[str, str] = field(default_factory=dict)
+    price_breaks: list[PriceBreak] = field(default_factory=list)
 
 
 @dataclass(slots=True)

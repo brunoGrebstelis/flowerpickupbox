@@ -1,0 +1,10 @@
+{
+  "mouser_search_api_key": "PASTE_LOCALLY_ONLY",
+  "wurth": {
+    "api_key": "PASTE_LOCALLY_ONLY_IF_PROVIDED",
+    "client_id": "PASTE_LOCALLY_ONLY_IF_PROVIDED",
+    "client_secret": "PASTE_LOCALLY_ONLY_IF_PROVIDED",
+    "base_url": "FROM_WURTH_DOCUMENTATION",
+    "token_url": "FROM_WURTH_DOCUMENTATION"
+  }
+}

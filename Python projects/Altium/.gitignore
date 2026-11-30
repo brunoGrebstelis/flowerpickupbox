@@ -4,5 +4,8 @@ __pycache__/
 bom_current/*.xlsx
 output/*
 !output/.gitkeep
-MOUSER_BOM/*
-!MOUSER_BOM/.gitkeep
+MOUSER_BOM/
+OUTPUT_BOM/*
+!OUTPUT_BOM/.gitkeep
+API/keys.json
+API/*.tmp

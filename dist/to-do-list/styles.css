@@ -302,6 +302,8 @@ button:focus-visible {
   min-height: 66px;
   padding: 0.85rem 0.9rem 0.85rem 1.15rem;
   border-bottom: 1px solid var(--border);
+  cursor: grab;
+  user-select: none;
 }
 
 .section-heading-wrap {
@@ -348,6 +350,10 @@ button:focus-visible {
   font-size: 0.9rem;
 }
 
+.task-list {
+  min-height: 58px;
+}
+
 .task-row {
   display: flex;
   align-items: center;
@@ -355,6 +361,8 @@ button:focus-visible {
   min-height: 58px;
   padding: 0.55rem 0.85rem 0.55rem 1.15rem;
   border-bottom: 1px solid #edf0f5;
+  cursor: grab;
+  user-select: none;
   transition: background-color 150ms ease;
 }
 
@@ -372,7 +380,26 @@ button:focus-visible {
   flex: 1;
   gap: 0.8rem;
   min-width: 0;
-  cursor: pointer;
+  cursor: grab;
+}
+
+.section-header:active,
+.task-row:active,
+.task-row:active .task-main {
+  cursor: grabbing;
+}
+
+.is-dragging {
+  opacity: 0.32;
+}
+
+.todo-section.is-dragging {
+  box-shadow: 0 10px 30px rgba(24, 33, 51, 0.12);
+}
+
+body.is-reordering,
+body.is-reordering * {
+  cursor: grabbing !important;
 }
 
 .task-checkbox {

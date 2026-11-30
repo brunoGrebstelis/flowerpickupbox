@@ -27,6 +27,7 @@
 
   let state = loadState();
   let pendingDelete = null;
+  let dragState = null;
 
   function createId() {
     if (globalThis.crypto?.randomUUID) {
@@ -125,6 +126,7 @@
 
     state.sections.forEach((section) => {
       const sectionNode = sectionTemplate.content.firstElementChild.cloneNode(true);
+      const sectionHeader = sectionNode.querySelector(".section-header");
       const title = sectionNode.querySelector(".section-title");
       const sectionProgress = sectionNode.querySelector(".section-progress");
       const taskList = sectionNode.querySelector(".task-list");
@@ -133,6 +135,9 @@
       const newTaskInput = sectionNode.querySelector(".new-task-input");
       const newTaskLabel = addTaskForm.querySelector("label");
 
+      sectionNode.dataset.sectionId = section.id;
+      sectionHeader.draggable = true;
+      taskList.dataset.sectionId = section.id;
       title.textContent = section.title;
       const { completed, total } = getTotals(section.tasks);
       sectionProgress.textContent = `${completed}/${total} complete`;
@@ -140,16 +145,74 @@
       newTaskLabel.textContent = `New task for ${section.title}`;
       newTaskInput.setAttribute("aria-label", `New task for ${section.title}`);
 
+      sectionHeader.addEventListener("dragstart", (event) => {
+        if (event.target.closest("button, input")) {
+          event.preventDefault();
+          return;
+        }
+
+        startDrag(event, "section", sectionNode);
+      });
+
+      sectionHeader.addEventListener("dragend", cancelUnfinishedDrag);
+
+      sectionNode.addEventListener("dragover", (event) => {
+        if (dragState?.type !== "section" || dragState.element === sectionNode) return;
+
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "move";
+        const bounds = sectionNode.getBoundingClientRect();
+        const insertAfter = event.clientY > bounds.top + bounds.height / 2;
+        sectionsList.insertBefore(dragState.element, insertAfter ? sectionNode.nextSibling : sectionNode);
+      });
+
+      taskList.addEventListener("dragover", (event) => {
+        if (dragState?.type !== "task") return;
+
+        event.preventDefault();
+        event.stopPropagation();
+        event.dataTransfer.dropEffect = "move";
+
+        const otherTasks = [...taskList.querySelectorAll(".task-row:not(.is-dragging)")];
+        const nextTask = otherTasks.find((taskRow) => {
+          const bounds = taskRow.getBoundingClientRect();
+          return event.clientY < bounds.top + bounds.height / 2;
+        });
+
+        if (nextTask) {
+          taskList.insertBefore(dragState.element, nextTask);
+        } else {
+          taskList.append(dragState.element);
+        }
+      });
+
       section.tasks.forEach((task) => {
         const taskNode = taskTemplate.content.firstElementChild.cloneNode(true);
         const checkbox = taskNode.querySelector(".task-checkbox");
         const taskText = taskNode.querySelector(".task-text");
         const deleteTaskButton = taskNode.querySelector(".delete-task");
 
+        taskNode.dataset.taskId = task.id;
+        taskNode.draggable = true;
         checkbox.checked = task.completed;
         checkbox.setAttribute("aria-label", `${task.completed ? "Mark incomplete" : "Mark complete"}: ${task.text}`);
         taskText.textContent = task.text;
         deleteTaskButton.setAttribute("aria-label", `Delete task ${task.text}`);
+
+        taskNode.addEventListener("dragstart", (event) => {
+          if (event.target.closest("button, input, .checkmark")) {
+            event.preventDefault();
+            return;
+          }
+
+          event.stopPropagation();
+          startDrag(event, "task", taskNode);
+        });
+
+        taskNode.addEventListener("dragend", (event) => {
+          event.stopPropagation();
+          cancelUnfinishedDrag();
+        });
 
         checkbox.addEventListener("change", () => {
           task.completed = checkbox.checked;
@@ -194,6 +257,44 @@
     updateOverallProgress();
   }
 
+  function startDrag(event, type, element) {
+    dragState = { type, element };
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", type);
+    document.body.classList.add("is-reordering");
+    requestAnimationFrame(() => element.classList.add("is-dragging"));
+  }
+
+  function cancelUnfinishedDrag() {
+    if (!dragState) return;
+
+    dragState.element.classList.remove("is-dragging");
+    dragState = null;
+    document.body.classList.remove("is-reordering");
+    render();
+  }
+
+  function commitDomOrder() {
+    const sectionsById = new Map(state.sections.map((section) => [section.id, section]));
+    const tasksById = new Map(
+      state.sections.flatMap((section) => section.tasks.map((task) => [task.id, task]))
+    );
+
+    state.sections = [...sectionsList.children]
+      .map((sectionNode) => {
+        const section = sectionsById.get(sectionNode.dataset.sectionId);
+        if (!section) return null;
+
+        const taskList = sectionNode.querySelector(".task-list");
+        section.tasks = [...taskList.children]
+          .map((taskNode) => tasksById.get(taskNode.dataset.taskId))
+          .filter(Boolean);
+
+        return section;
+      })
+      .filter(Boolean);
+  }
+
   function askToDelete(message, action) {
     pendingDelete = action;
     confirmMessage.textContent = message;
@@ -229,6 +330,19 @@
     saveState();
     render();
     input.focus();
+  });
+
+  sectionsList.addEventListener("drop", (event) => {
+    if (!dragState) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+    commitDomOrder();
+    dragState.element.classList.remove("is-dragging");
+    dragState = null;
+    document.body.classList.remove("is-reordering");
+    saveState();
+    render();
   });
 
   confirmDialog.addEventListener("close", () => {

@@ -172,12 +172,6 @@ button:focus-visible {
   letter-spacing: 0.03em;
 }
 
-.eyebrow {
-  margin: 0;
-  font-size: 0.84rem;
-  letter-spacing: 0.14em;
-}
-
 .summary {
   padding: 1rem 1.5rem;
   background: var(--paper-dark);

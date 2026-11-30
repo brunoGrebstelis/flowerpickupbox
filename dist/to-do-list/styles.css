@@ -337,9 +337,23 @@ button:focus-visible {
 }
 
 .icon-button:hover {
+  border-color: var(--border);
+  color: var(--accent);
+  background: #f0f0ff;
+}
+
+.delete-section:hover,
+.delete-task:hover {
   border-color: #ffd8d8;
   color: var(--danger);
   background: var(--danger-soft);
+}
+
+.item-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.2rem;
 }
 
 .task-list:empty::before {
@@ -515,6 +529,22 @@ body.is-reordering * {
 .dialog-content p {
   margin: 0 0 1.4rem;
   color: var(--muted);
+}
+
+.edit-label {
+  display: block;
+  margin-bottom: 0.45rem;
+  color: #344054;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.edit-dialog input {
+  width: 100%;
+}
+
+.edit-dialog .dialog-actions {
+  margin-top: 1.25rem;
 }
 
 .dialog-actions {

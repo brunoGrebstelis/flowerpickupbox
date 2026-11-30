@@ -62,6 +62,20 @@
     </section>
   </main>
 
+  <dialog id="editDialog" class="confirm-dialog edit-dialog" aria-labelledby="editTitle">
+    <form id="editForm">
+      <div class="dialog-title-bar" id="editTitle">Edit text</div>
+      <div class="dialog-content">
+        <label id="editLabel" class="edit-label" for="editText">Text</label>
+        <input id="editText" name="text" type="text" required>
+        <div class="dialog-actions">
+          <button id="editCancelButton" class="button" type="button">Cancel</button>
+          <button class="button button-primary" type="submit">Save</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="confirmDialog" class="confirm-dialog" aria-labelledby="confirmTitle" aria-describedby="confirmMessage">
     <form method="dialog">
       <div class="dialog-title-bar" id="confirmTitle">Delete item?</div>
@@ -82,7 +96,10 @@
           <h2 class="section-title"></h2>
           <span class="section-progress"></span>
         </div>
-        <button class="icon-button delete-section" type="button" title="Delete section" aria-label="Delete section">Delete</button>
+        <div class="item-actions">
+          <button class="icon-button edit-section" type="button" title="Edit section" aria-label="Edit section">Edit</button>
+          <button class="icon-button delete-section" type="button" title="Delete section" aria-label="Delete section">Delete</button>
+        </div>
       </header>
       <div class="task-list"></div>
       <form class="add-task-form">
@@ -100,7 +117,10 @@
         <span class="checkmark" aria-hidden="true"></span>
         <span class="task-text"></span>
       </label>
-      <button class="icon-button delete-task" type="button" title="Delete task" aria-label="Delete task">Delete</button>
+      <div class="item-actions">
+        <button class="icon-button edit-task" type="button" title="Edit task" aria-label="Edit task">Edit</button>
+        <button class="icon-button delete-task" type="button" title="Delete task" aria-label="Delete task">Delete</button>
+      </div>
     </div>
   </template>
 

@@ -22,10 +22,17 @@
   const progressBar = document.querySelector("#progressBar");
   const progressTrack = document.querySelector(".progress-track");
   const saveStatus = document.querySelector("#saveStatus");
+  const editDialog = document.querySelector("#editDialog");
+  const editForm = document.querySelector("#editForm");
+  const editTitle = document.querySelector("#editTitle");
+  const editLabel = document.querySelector("#editLabel");
+  const editText = document.querySelector("#editText");
+  const editCancelButton = document.querySelector("#editCancelButton");
   const confirmDialog = document.querySelector("#confirmDialog");
   const confirmMessage = document.querySelector("#confirmMessage");
 
   let state = loadState();
+  let pendingEdit = null;
   let pendingDelete = null;
   let dragState = null;
 
@@ -130,6 +137,7 @@
       const title = sectionNode.querySelector(".section-title");
       const sectionProgress = sectionNode.querySelector(".section-progress");
       const taskList = sectionNode.querySelector(".task-list");
+      const editSectionButton = sectionNode.querySelector(".edit-section");
       const deleteSectionButton = sectionNode.querySelector(".delete-section");
       const addTaskForm = sectionNode.querySelector(".add-task-form");
       const newTaskInput = sectionNode.querySelector(".new-task-input");
@@ -141,6 +149,7 @@
       title.textContent = section.title;
       const { completed, total } = getTotals(section.tasks);
       sectionProgress.textContent = `${completed}/${total} complete`;
+      editSectionButton.setAttribute("aria-label", `Edit section ${section.title}`);
       deleteSectionButton.setAttribute("aria-label", `Delete section ${section.title}`);
       newTaskLabel.textContent = `New task for ${section.title}`;
       newTaskInput.setAttribute("aria-label", `New task for ${section.title}`);
@@ -186,10 +195,23 @@
         }
       });
 
+      editSectionButton.addEventListener("click", () => {
+        openEditDialog({
+          title: "Edit section",
+          label: "Section name",
+          value: section.title,
+          maxLength: 80,
+          onSave: (value) => {
+            section.title = value;
+          }
+        });
+      });
+
       section.tasks.forEach((task) => {
         const taskNode = taskTemplate.content.firstElementChild.cloneNode(true);
         const checkbox = taskNode.querySelector(".task-checkbox");
         const taskText = taskNode.querySelector(".task-text");
+        const editTaskButton = taskNode.querySelector(".edit-task");
         const deleteTaskButton = taskNode.querySelector(".delete-task");
 
         taskNode.dataset.taskId = task.id;
@@ -197,6 +219,7 @@
         checkbox.checked = task.completed;
         checkbox.setAttribute("aria-label", `${task.completed ? "Mark incomplete" : "Mark complete"}: ${task.text}`);
         taskText.textContent = task.text;
+        editTaskButton.setAttribute("aria-label", `Edit task ${task.text}`);
         deleteTaskButton.setAttribute("aria-label", `Delete task ${task.text}`);
 
         taskNode.addEventListener("dragstart", (event) => {
@@ -218,6 +241,18 @@
           task.completed = checkbox.checked;
           saveState();
           render();
+        });
+
+        editTaskButton.addEventListener("click", () => {
+          openEditDialog({
+            title: "Edit task",
+            label: "Task text",
+            value: task.text,
+            maxLength: 160,
+            onSave: (value) => {
+              task.text = value;
+            }
+          });
         });
 
         deleteTaskButton.addEventListener("click", () => {
@@ -295,6 +330,18 @@
       .filter(Boolean);
   }
 
+  function openEditDialog({ title, label, value, maxLength, onSave }) {
+    pendingEdit = onSave;
+    editTitle.textContent = title;
+    editLabel.textContent = label;
+    editText.value = value;
+    editText.maxLength = maxLength;
+    editText.setCustomValidity("");
+    editDialog.showModal();
+    editText.focus();
+    editText.select();
+  }
+
   function askToDelete(message, action) {
     pendingDelete = action;
     confirmMessage.textContent = message;
@@ -343,6 +390,31 @@
     document.body.classList.remove("is-reordering");
     saveState();
     render();
+  });
+
+  editForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const value = editText.value.trim();
+
+    if (!value) {
+      editText.setCustomValidity("Please enter some text.");
+      editText.reportValidity();
+      return;
+    }
+
+    if (pendingEdit) {
+      pendingEdit(value);
+      saveState();
+      render();
+    }
+
+    editDialog.close();
+  });
+
+  editText.addEventListener("input", () => editText.setCustomValidity(""));
+  editCancelButton.addEventListener("click", () => editDialog.close());
+  editDialog.addEventListener("close", () => {
+    pendingEdit = null;
   });
 
   confirmDialog.addEventListener("close", () => {

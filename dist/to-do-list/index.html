@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="A simple old-school to-do list">
+  <meta name="description" content="A simple, modern to-do list">
   <title>To Do List</title>
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -11,12 +11,13 @@
   <main class="page-shell">
     <section id="loginView" class="login-panel" aria-labelledby="loginTitle">
       <div class="title-bar">
-        <span id="loginTitle">TO-DO LIST LOGIN</span>
-        <span aria-hidden="true">&#9632;</span>
+        <span class="brand-mark" aria-hidden="true">✓</span>
+        <div>
+          <h1 id="loginTitle">To do list</h1>
+          <p>Sign in to continue</p>
+        </div>
       </div>
       <form id="loginForm" class="login-form" autocomplete="on">
-        <p class="welcome">Authorized user only.</p>
-
         <label for="username">User name</label>
         <input id="username" name="username" type="text" autocomplete="username" required autofocus>
 
@@ -31,7 +32,7 @@
     <section id="appView" class="app-window" aria-labelledby="appTitle" hidden>
       <header class="app-header">
         <div>
-          <h1 id="appTitle">TO DO LIST</h1>
+          <h1 id="appTitle">To do list</h1>
         </div>
         <button id="logoutButton" class="button" type="button">Log out</button>
       </header>
@@ -63,7 +64,7 @@
 
   <dialog id="confirmDialog" class="confirm-dialog" aria-labelledby="confirmTitle" aria-describedby="confirmMessage">
     <form method="dialog">
-      <div class="dialog-title-bar" id="confirmTitle">PLEASE CONFIRM</div>
+      <div class="dialog-title-bar" id="confirmTitle">Delete item?</div>
       <div class="dialog-content">
         <p id="confirmMessage">Are you sure?</p>
         <div class="dialog-actions">

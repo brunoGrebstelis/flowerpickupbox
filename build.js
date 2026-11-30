@@ -136,7 +136,7 @@ function renderSite() {
   ensureDirSync(DIST);
   // These are independent applications maintained directly in dist.
   // Keep them when rebuilding the main marketing site.
-  emptyDirSync(DIST, new Set(['NHL', 'V1-app', 'portfolio']));
+  emptyDirSync(DIST, new Set(['NHL', 'V1-app', 'portfolio', 'to-do-list']));
 
   const pageCtx = {
     langData,

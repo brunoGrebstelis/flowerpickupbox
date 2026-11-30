@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Bruno's private old-school to-do list">
+  <title>Bruno's To-Do List</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="page-shell">
+    <section id="loginView" class="login-panel" aria-labelledby="loginTitle">
+      <div class="title-bar">
+        <span id="loginTitle">TO-DO LIST LOGIN</span>
+        <span aria-hidden="true">&#9632;</span>
+      </div>
+      <form id="loginForm" class="login-form" autocomplete="on">
+        <p class="welcome">Authorized user only.</p>
+
+        <label for="username">User name</label>
+        <input id="username" name="username" type="text" autocomplete="username" required autofocus>
+
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+
+        <p id="loginError" class="form-error" role="alert" hidden>Wrong user name or password.</p>
+        <button class="button button-primary login-button" type="submit">Log in</button>
+      </form>
+    </section>
+
+    <section id="appView" class="app-window" aria-labelledby="appTitle" hidden>
+      <header class="app-header">
+        <div>
+          <p class="eyebrow">PERSONAL ORGANIZER</p>
+          <h1 id="appTitle">BRUNO'S TO-DO LIST</h1>
+        </div>
+        <button id="logoutButton" class="button" type="button">Log out</button>
+      </header>
+
+      <section class="summary" aria-label="Overall progress">
+        <div class="summary-copy">
+          <span id="progressText">0 of 0 tasks complete</span>
+          <strong id="progressPercent">0%</strong>
+        </div>
+        <div class="progress-track" role="progressbar" aria-label="Overall task completion" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div id="progressBar" class="progress-bar"></div>
+        </div>
+      </section>
+
+      <form id="addSectionForm" class="add-section-form">
+        <label class="sr-only" for="newSectionTitle">New section name</label>
+        <input id="newSectionTitle" name="title" type="text" maxlength="80" placeholder="New section name..." required>
+        <button class="button button-primary" type="submit">+ Add section</button>
+      </form>
+
+      <div id="sectionsList" class="sections-list" aria-live="polite"></div>
+
+      <div class="save-line" role="status" aria-live="polite">
+        <span id="saveIndicator" class="save-dot" aria-hidden="true"></span>
+        <span id="saveStatus">All changes saved on this device</span>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="confirmDialog" class="confirm-dialog" aria-labelledby="confirmTitle" aria-describedby="confirmMessage">
+    <form method="dialog">
+      <div class="dialog-title-bar" id="confirmTitle">PLEASE CONFIRM</div>
+      <div class="dialog-content">
+        <p id="confirmMessage">Are you sure?</p>
+        <div class="dialog-actions">
+          <button class="button" value="cancel" type="submit">Cancel</button>
+          <button id="confirmDeleteButton" class="button button-danger" value="confirm" type="submit">Yes, delete</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <template id="sectionTemplate">
+    <section class="todo-section">
+      <header class="section-header">
+        <div class="section-heading-wrap">
+          <h2 class="section-title"></h2>
+          <span class="section-progress"></span>
+        </div>
+        <button class="icon-button delete-section" type="button" title="Delete section" aria-label="Delete section">Delete</button>
+      </header>
+      <div class="task-list"></div>
+      <form class="add-task-form">
+        <label class="sr-only">New task</label>
+        <input class="new-task-input" type="text" maxlength="160" placeholder="Type a new task..." required>
+        <button class="button" type="submit">+ Add task</button>
+      </form>
+    </section>
+  </template>
+
+  <template id="taskTemplate">
+    <div class="task-row">
+      <label class="task-main">
+        <input class="task-checkbox" type="checkbox">
+        <span class="checkmark" aria-hidden="true"></span>
+        <span class="task-text"></span>
+      </label>
+      <button class="icon-button delete-task" type="button" title="Delete task" aria-label="Delete task">Delete</button>
+    </div>
+  </template>
+
+  <script src="app.js"></script>
+</body>
+</html>
